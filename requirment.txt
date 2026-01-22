@@ -1,8 +1,0 @@
-fastapi==0.115.0
-uvicorn==0.30.6
-pydantic==2.9.2
-pandas==2.2.3
-numpy==2.1.1
-tensorflow==2.17.0          # atau tensorflow-cpu==2.17.0 kalau mau lebih hemat resource
-scikit-learn==1.5.2         # untuk MinMaxScaler
-python-multipart==0.0.9     # wajib untuk support UploadFile di FastAPI
