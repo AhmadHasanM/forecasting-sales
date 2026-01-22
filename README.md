@@ -1,12 +1,16 @@
 ---
-title: Forecasting Sales
-emoji: 😻
-colorFrom: gray
-colorTo: indigo
+title: Forecasting Sales GRU API
+emoji: 📈
+colorFrom: blue
+colorTo: purple
 sdk: docker
-pinned: false
-license: apache-2.0
-short_description: Sales Forecasting using RNN GRU
+app_port: 7860
 ---
 
-Check out the configuration reference at https://huggingface.co/docs/hub/spaces-config-reference
+# Forecasting Sales API
+API untuk prediksi penjualan harian menggunakan model GRU (Keras .h5).
+
+- POST /forecast/run → tanpa events
+- POST /forecast/run-with-events → dengan events (kirim JSON string via query)
+
+Upload file CSV sales historis di Swagger (/docs).
