@@ -1,4 +1,6 @@
-from fastapi import APIRouter, UploadFile, File, HTTPException, Query
+from fastapi import APIRouter, UploadFile, File, HTTPException, Query, Request
+from fastapi.templating import Jinja2Templates
+from fastapi.responses import HTMLResponse
 from tensorflow.keras.models import load_model
 import pandas as pd
 import numpy as np
@@ -9,6 +11,9 @@ import io
 import ast
 
 router = APIRouter(tags=["Forecast"])
+
+# Setup Jinja2 templates (path dari WORKDIR /home/user/app)
+templates = Jinja2Templates(directory="app/templates")
 
 # Path ke model di dalam container
 MODEL_NO_EVENT_PATH = "models/gru_forecast_sales.h5"
@@ -26,9 +31,6 @@ except Exception as e:
 
 
 def process_daily_sales(file_content: bytes, filename: str) -> pd.DataFrame:
-    """
-    Proses file CSV menjadi DataFrame daily sales.
-    """
     try:
         if not filename.lower().endswith(".csv"):
             raise ValueError("Saat ini hanya mendukung file CSV")
@@ -60,9 +62,6 @@ def process_daily_sales(file_content: bytes, filename: str) -> pd.DataFrame:
 
 
 def build_event_feature(dates: pd.DatetimeIndex, events: List[Dict]) -> np.ndarray:
-    """
-    Buat fitur event (1 jika ada event di hari tersebut, 0 jika tidak).
-    """
     event_days = set()
 
     for e in events:
@@ -79,9 +78,6 @@ def build_event_feature(dates: pd.DatetimeIndex, events: List[Dict]) -> np.ndarr
 
 
 def create_sequences(data, seq_len=30):
-    """
-    Buat sequences untuk input GRU (shape: [samples, timesteps, features]).
-    """
     X = []
     for i in range(len(data) - seq_len):
         X.append(data[i : i + seq_len])
@@ -91,9 +87,6 @@ def create_sequences(data, seq_len=30):
 def run_forecast_core(
     daily_df: pd.DataFrame, horizon: int, use_events: bool, events: List[Dict] = None
 ):
-    """
-    Core logic forecasting menggunakan model GRU.
-    """
     if model_no_event is None or model_with_event is None:
         raise HTTPException(status_code=500, detail="Model gagal dimuat")
 
@@ -107,7 +100,6 @@ def run_forecast_core(
     else:
         features = ["sales"]
 
-    # Scaling semua fitur
     scaler = MinMaxScaler()
     scaled = scaler.fit_transform(daily_df[features])
 
@@ -116,14 +108,13 @@ def run_forecast_core(
     if len(X) == 0:
         raise HTTPException(status_code=400, detail="Data historis kurang dari 30 hari")
 
-    current = X[-1:]  # sequence terakhir sebagai starting point
+    current = X[-1:]
     preds_scaled = []
 
     for step in range(horizon):
         pred = model.predict(current, verbose=0)[0][0]
         preds_scaled.append(pred)
 
-        # Siapkan next input
         next_row = [pred]
         if use_events:
             next_date = daily_df.index[-1] + timedelta(days=step + 1)
@@ -135,7 +126,6 @@ def run_forecast_core(
         next_row = np.array(next_row).reshape(1, 1, -1)
         current = np.concatenate([current[:, 1:, :], next_row], axis=1)
 
-    # Inverse transform hanya kolom sales
     sales_scaler = MinMaxScaler()
     sales_scaler.fit(daily_df[["sales"]])
     preds = sales_scaler.inverse_transform(
@@ -157,16 +147,13 @@ def run_forecast_core(
     }
 
 
-@router.get("/")
-async def root():
-    return {
-        "message": "GRU Sales Forecasting API berjalan!",
-        "endpoints": [
-            "POST /forecast/run (tanpa events)",
-            "POST /forecast/run-with-events (dengan events)",
-        ],
-        "docs": "Buka /docs untuk Swagger UI dan test upload CSV",
-    }
+# Halaman utama: render template HTML
+@router.get("/", response_class=HTMLResponse)
+async def home(request: Request):
+    return templates.TemplateResponse(
+        "index.html",  # nama file HTML di app/templates/
+        {"request": request}
+    )
 
 
 @router.post("/forecast/run")
@@ -174,10 +161,6 @@ async def forecast_no_event(
     file: UploadFile = File(...),
     horizon: int = Query(90, ge=1, le=365, description="Jumlah hari yang ingin di-forecast"),
 ):
-    """
-    Forecasting tanpa fitur event.
-    Upload file CSV sales historis.
-    """
     content = await file.read()
     daily_df = process_daily_sales(content, file.filename)
     return run_forecast_core(daily_df, horizon, use_events=False)
@@ -193,10 +176,6 @@ async def forecast_with_event(
     ),
     horizon: int = Query(90, ge=1, le=365, description="Jumlah hari yang ingin di-forecast"),
 ):
-    """
-    Forecasting dengan fitur event.
-    Upload file CSV + kirim events via query param (string JSON).
-    """
     content = await file.read()
     daily_df = process_daily_sales(content, file.filename)
 
