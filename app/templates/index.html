@@ -4,24 +4,134 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Forecasting Penjualan - Ahmad</title>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
     <style>
-        body { font-family: Arial, sans-serif; max-width: 800px; margin: 0 auto; padding: 20px; background: #f9f9f9; }
-        h1 { color: #2c3e50; }
-        form { background: white; padding: 20px; border-radius: 8px; box-shadow: 0 2px 10px rgba(0,0,0,0.1); margin-bottom: 30px; }
-        label { display: block; margin: 10px 0 5px; font-weight: bold; }
-        input, textarea { width: 100%; padding: 10px; margin-bottom: 15px; border: 1px solid #ddd; border-radius: 4px; box-sizing: border-box; }
-        button { background: #3498db; color: white; padding: 12px 20px; border: none; border-radius: 4px; cursor: pointer; font-size: 16px; }
-        button:hover { background: #2980b9; }
-        .section { margin-bottom: 40px; }
+        body {
+            font-family: Arial, sans-serif;
+            max-width: 1200px;
+            margin: 0 auto;
+            padding: 20px;
+            background: #f9f9f9;
+        }
+        h1 {
+            color: #2c3e50;
+            text-align: center;
+        }
+        form {
+            background: white;
+            padding: 20px;
+            border-radius: 8px;
+            box-shadow: 0 2px 10px rgba(0,0,0,0.1);
+            margin-bottom: 30px;
+        }
+        label {
+            display: block;
+            margin: 10px 0 5px;
+            font-weight: bold;
+        }
+        input, textarea {
+            width: 100%;
+            padding: 10px;
+            margin-bottom: 15px;
+            border: 1px solid #ddd;
+            border-radius: 4px;
+            box-sizing: border-box;
+        }
+        button {
+            background: #3498db;
+            color: white;
+            padding: 12px 20px;
+            border: none;
+            border-radius: 4px;
+            cursor: pointer;
+            font-size: 16px;
+        }
+        button:hover {
+            background: #2980b9;
+        }
+        .section {
+            margin-bottom: 40px;
+        }
+        #loading {
+            display: none;
+            text-align: center;
+            margin: 20px;
+            font-style: italic;
+            color: #666;
+        }
+        #result {
+            margin-top: 30px;
+            padding: 20px;
+            background: white;
+            border-radius: 8px;
+            box-shadow: 0 2px 10px rgba(0,0,0,0.1);
+            display: none;
+        }
+        table {
+            border-collapse: collapse;
+            width: 100%;
+            margin: 20px 0;
+        }
+        th, td {
+            border: 1px solid #ddd;
+            padding: 12px;
+            text-align: left;
+        }
+        th {
+            background-color: #f2f2f2;
+            font-weight: bold;
+        }
+        .pagination {
+            text-align: center;
+            margin: 20px 0;
+        }
+        .pagination button {
+            margin: 0 5px;
+            padding: 8px 12px;
+            background: #e0e0e0;
+            color: #333;
+            border: none;
+            border-radius: 4px;
+            cursor: pointer;
+            font-size: 14px;
+            transition: all 0.3s;
+        }
+        .pagination button:hover {
+            background: #ccc;
+        }
+        .pagination button.active {
+            background: #1e3a8a !important;  /* Biru tua gelap */
+            color: white !important;
+            font-weight: bold;
+            box-shadow: 0 3px 8px rgba(0,0,0,0.4);
+            transform: scale(1.1);  /* sedikit membesar saat aktif */
+        }
+        .chart-container {
+            max-width: 1000px;
+            margin: 40px auto;
+            height: 500px;
+        }
+        .back-btn {
+            display: inline-block;
+            margin-top: 20px;
+            padding: 10px 20px;
+            background: #3498db;
+            color: white;
+            text-decoration: none;
+            border-radius: 4px;
+        }
+        .back-btn:hover {
+            background: #2980b9;
+        }
     </style>
 </head>
 <body>
     <h1>Forecasting Penjualan Harian (GRU Model)</h1>
-    <p>Upload file CSV data penjualan historis kamu di bawah ini. Format CSV harus punya kolom seperti <code>date</code> & <code>daily_sale</code>, atau <code>sales_dates</code> & <code>daily_sales</code>.</p>
+    <p>Upload file CSV data penjualan historis. Format: kolom <code>date</code> & <code>daily_sale</code>, atau <code>sales_dates</code> & <code>daily_sales</code>.</p>
 
     <div class="section">
         <h2>Prediksi Tanpa Event</h2>
-        <form action="/forecast/run" method="post" enctype="multipart/form-data" target="_blank">
+        <form id="form-no-event">
             <label for="file_no">File CSV Penjualan:</label>
             <input type="file" id="file_no" name="file" accept=".csv" required>
 
@@ -34,22 +144,189 @@
 
     <div class="section">
         <h2>Prediksi Dengan Event</h2>
-        <form action="/forecast/run-with-events" method="post" enctype="multipart/form-data" target="_blank">
+        <form id="form-with-event">
             <label for="file_with">File CSV Penjualan:</label>
             <input type="file" id="file_with" name="file" accept=".csv" required>
 
             <label for="horizon_with">Horizon (jumlah hari prediksi):</label>
             <input type="number" id="horizon_with" name="horizon" value="90" min="1" required>
 
-            <label for="events">Daftar Event (JSON string):</label>
-            <textarea id="events" name="events" rows="4" placeholder='Contoh: [{"start_date":"2026-02-01","end_date":"2026-02-05"}, {"start_date":"2026-03-10","end_date":"2026-03-12"}]'></textarea>
+            <label for="events">Daftar Event (JSON string, kosongkan kalau tidak pakai):</label>
+            <textarea id="events" name="events" rows="4" placeholder='Contoh: [{"start_date":"2026-02-01","end_date":"2026-02-05"}]'></textarea>
 
             <button type="submit">Jalankan Prediksi Dengan Event</button>
         </form>
     </div>
 
-    <p><strong>Catatan:</strong> Hasil prediksi akan muncul di tab baru sebagai JSON. Untuk tampilan lebih bagus, bisa dikembangkan dengan chart atau halaman hasil khusus nanti.</p>
+    <div id="loading">Memproses prediksi... Mohon tunggu.</div>
 
-    <p>Jika ingin coba Swagger UI (untuk developer): <a href="/docs" target="_blank">Buka /docs</a> (jika aktif).</p>
+    <div id="result" style="display: none;">
+        <h2>Hasil Prediksi</h2>
+
+        <!-- Tabel prediksi -->
+        <table id="forecastTable">
+            <thead>
+                <tr>
+                    <th>Tanggal</th>
+                    <th>Prediksi Penjualan</th>
+                </tr>
+            </thead>
+            <tbody id="tableBody"></tbody>
+        </table>
+
+        <!-- Paginasi di bawah tabel -->
+        <div class="pagination" id="pagination"></div>
+
+        <!-- Grafik di bawah paginasi -->
+        <h3>Grafik Historical vs Forecast</h3>
+        <div class="chart-container">
+            <canvas id="forecastChart"></canvas>
+        </div>
+
+        <a href="/" class="back-btn">Kembali ke Upload</a>
+    </div>
+
+    <script>
+        let currentPage = 1;
+        const rowsPerPage = 15;
+        let forecastData = [];
+        let historicalData = [];
+        let chartInstance = null;
+
+        async function handleSubmit(formId) {
+            const form = document.getElementById(formId);
+            const loading = document.getElementById('loading');
+            const resultDiv = document.getElementById('result');
+            const tableBody = document.getElementById('tableBody');
+            const pagination = document.getElementById('pagination');
+
+            loading.style.display = 'block';
+            resultDiv.style.display = 'none';
+            pagination.innerHTML = '';
+            tableBody.innerHTML = '';
+
+            const formData = new FormData(form);
+
+            try {
+                const endpoint = formId === 'form-no-event' ? '/forecast/no-event' : '/forecast/with-event';
+
+                const response = await fetch(endpoint, {
+                    method: 'POST',
+                    body: formData
+                });
+
+                if (!response.ok) {
+                    const errorData = await response.json();
+                    throw new Error(errorData.detail || `Error ${response.status}`);
+                }
+
+                const data = await response.json();
+
+                forecastData = data.forecast || [];
+                historicalData = data.historical || { dates: [], sales: [] };
+
+                // Render paginasi
+                const totalPages = Math.ceil(forecastData.length / rowsPerPage);
+                pagination.innerHTML = '';
+                for (let i = 1; i <= totalPages; i++) {
+                    const btn = document.createElement('button');
+                    btn.textContent = i;
+                    if (i === currentPage) {
+                        btn.classList.add('active');
+                    }
+                    btn.onclick = () => {
+                        currentPage = i;
+                        pagination.querySelectorAll('button').forEach(b => b.classList.remove('active'));
+                        btn.classList.add('active');
+                        renderTable();
+                    };
+                    pagination.appendChild(btn);
+                }
+
+                renderTable();
+                renderChart();
+
+                resultDiv.style.display = 'block';
+            } catch (error) {
+                tableBody.innerHTML = `<tr><td colspan="2" style="color: red; text-align: center;">Gagal: ${error.message}</td></tr>`;
+                resultDiv.style.display = 'block';
+            } finally {
+                loading.style.display = 'none';
+            }
+        }
+
+        function renderTable() {
+            const tableBody = document.getElementById('tableBody');
+            tableBody.innerHTML = '';
+
+            const start = (currentPage - 1) * rowsPerPage;
+            const end = start + rowsPerPage;
+            const paginated = forecastData.slice(start, end);
+
+            paginated.forEach(item => {
+                const tr = document.createElement('tr');
+                tr.innerHTML = `<td>${item.date}</td><td>${item.sales.toLocaleString('id-ID')}</td>`;
+                tableBody.appendChild(tr);
+            });
+        }
+
+        function renderChart() {
+            const ctx = document.getElementById('forecastChart').getContext('2d');
+            if (chartInstance) {
+                chartInstance.destroy();
+            }
+
+            const allDates = [...historicalData.dates, ...forecastData.map(item => item.date)];
+            const historicalSales = [...historicalData.sales, ...Array(forecastData.length).fill(null)];
+            const forecastSales = [...Array(historicalData.sales.length).fill(null), ...forecastData.map(item => item.sales)];
+
+            chartInstance = new Chart(ctx, {
+                type: 'line',
+                data: {
+                    labels: allDates,
+                    datasets: [
+                        {
+                            label: 'Historical Sales',
+                            data: historicalSales,
+                            borderColor: 'rgb(59, 130, 246)',
+                            backgroundColor: 'rgba(59, 130, 246, 0.1)',
+                            fill: true,
+                            tension: 0.1
+                        },
+                        {
+                            label: 'Forecast Sales',
+                            data: forecastSales,
+                            borderColor: 'rgb(16, 185, 129)',
+                            backgroundColor: 'rgba(16, 185, 129, 0.1)',
+                            fill: true,
+                            tension: 0.1
+                        }
+                    ]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    scales: {
+                        y: { beginAtZero: true, title: { display: true, text: 'Penjualan' } },
+                        x: { title: { display: true, text: 'Tanggal' } }
+                    },
+                    plugins: {
+                        legend: { position: 'top' },
+                        tooltip: { mode: 'index', intersect: false }
+                    }
+                }
+            });
+        }
+
+        document.getElementById('form-no-event').addEventListener('submit', (e) => {
+            e.preventDefault();
+            handleSubmit('form-no-event');
+        });
+
+        document.getElementById('form-with-event').addEventListener('submit', (e) => {
+            e.preventDefault();
+            handleSubmit('form-with-event');
+        });
+    </script>
 </body>
 </html>

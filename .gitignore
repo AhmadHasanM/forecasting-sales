@@ -1,0 +1,19 @@
+# Abaikan virtual environment
+venv/
+.venv/
+env/
+ENV/
+
+# Abaikan cache Python
+__pycache__/
+*.py[cod]
+*.pyc
+*.pyo
+*.pyd
+
+# Abaikan file typo atau sementara
+requirment.txt
+requirement.txt  # kalau ada variasi typo
+
+# Abaikan file besar yang tidak perlu di repo (misal model kalau besar)
+# *.h5  # uncomment kalau model .h5 kamu besar dan sudah ada di HF model repo

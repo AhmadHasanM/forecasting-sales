@@ -9,17 +9,20 @@ from typing import List, Dict
 from sklearn.preprocessing import MinMaxScaler
 import io
 import ast
+import traceback
+import os
 
 router = APIRouter(tags=["Forecast"])
 
-# Setup Jinja2 templates (path dari WORKDIR /home/user/app)
-templates = Jinja2Templates(directory="app/templates")
+# Setup Jinja2 templates (folder templates ada di dalam app/)
+BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+templates = Jinja2Templates(directory=os.path.join(BASE_DIR, "templates"))
 
-# Path ke model di dalam container
-MODEL_NO_EVENT_PATH = "models/gru_forecast_sales.h5"
-MODEL_WITH_EVENT_PATH = "models/gru_forecast_sales_event.h5"
+# Path model (relatif dari lokasi main.py)
+MODEL_NO_EVENT_PATH = os.path.join(BASE_DIR, "models", "gru_forecast_sales.h5")
+MODEL_WITH_EVENT_PATH = os.path.join(BASE_DIR, "models", "gru_forecast_sales_event.h5")
 
-# Load models sekali saat startup (efisien)
+# Load models
 try:
     model_no_event = load_model(MODEL_NO_EVENT_PATH)
     model_with_event = load_model(MODEL_WITH_EVENT_PATH)
@@ -112,6 +115,7 @@ def run_forecast_core(
     preds_scaled = []
 
     for step in range(horizon):
+        print(f"Predict step {step+1}/{horizon}, shape: {current.shape}")
         pred = model.predict(current, verbose=0)[0][0]
         preds_scaled.append(pred)
 
@@ -147,45 +151,53 @@ def run_forecast_core(
     }
 
 
-# Halaman utama: render template HTML
 @router.get("/", response_class=HTMLResponse)
 async def home(request: Request):
-    return templates.TemplateResponse(
-        "index.html",  # nama file HTML di app/templates/
-        {"request": request}
-    )
+    return templates.TemplateResponse("index.html", {"request": request})
 
 
-@router.post("/forecast/run")
+# Endpoint khusus tanpa event
+@router.post("/forecast/no-event")
 async def forecast_no_event(
     file: UploadFile = File(...),
-    horizon: int = Query(90, ge=1, le=365, description="Jumlah hari yang ingin di-forecast"),
+    horizon: int = Query(90, ge=1, le=365),
 ):
-    content = await file.read()
-    daily_df = process_daily_sales(content, file.filename)
-    return run_forecast_core(daily_df, horizon, use_events=False)
+    print(f"POST /forecast/no-event: file={file.filename}, horizon={horizon}")
+    try:
+        content = await file.read()
+        daily_df = process_daily_sales(content, file.filename)
+        result = run_forecast_core(daily_df, horizon, use_events=False)
+        return result
+    except Exception as e:
+        print(f"ERROR di no-event: {str(e)}")
+        traceback.print_exc()
+        raise HTTPException(status_code=500, detail=str(e))
 
 
-@router.post("/forecast/run-with-events")
+# Endpoint khusus dengan event (selalu pakai model event, events=[] kalau kosong)
+@router.post("/forecast/with-event")
 async def forecast_with_event(
     file: UploadFile = File(...),
-    events: str = Query(
-        None,
-        description="JSON string list events, contoh: "
-        "[{'start_date':'2026-01-01','end_date':'2026-01-05'}, ...]",
-    ),
-    horizon: int = Query(90, ge=1, le=365, description="Jumlah hari yang ingin di-forecast"),
+    horizon: int = Query(90, ge=1, le=365),
+    events: str = Query(None),
 ):
-    content = await file.read()
-    daily_df = process_daily_sales(content, file.filename)
+    print(f"POST /forecast/with-event: file={file.filename}, horizon={horizon}, events={events}")
+    try:
+        content = await file.read()
+        daily_df = process_daily_sales(content, file.filename)
 
-    events_list = []
-    if events:
-        try:
-            events_list = ast.literal_eval(events)
-            if not isinstance(events_list, list):
-                raise ValueError("Events harus berupa list of dict")
-        except Exception as e:
-            raise HTTPException(status_code=400, detail=f"Format events tidak valid: {str(e)}")
+        events_list = []
+        if events:
+            try:
+                events_list = ast.literal_eval(events)
+                if not isinstance(events_list, list):
+                    raise ValueError("Events harus berupa list of dict")
+            except Exception as e:
+                raise HTTPException(status_code=400, detail=f"Format events tidak valid: {str(e)}. Contoh: [{'start_date':'2026-02-01','end_date':'2026-02-05'}]")
 
-    return run_forecast_core(daily_df, horizon, use_events=True, events=events_list)
+        result = run_forecast_core(daily_df, horizon, use_events=True, events=events_list)
+        return result
+    except Exception as e:
+        print(f"ERROR di with-event: {str(e)}")
+        traceback.print_exc()
+        raise HTTPException(status_code=500, detail=str(e))
